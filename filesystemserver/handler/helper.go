@@ -65,6 +65,13 @@ func (fs *FilesystemHandler) validatePath(requestedPath string) (string, error) 
 		if !os.IsNotExist(err) {
 			return "", err
 		}
+		// Distinguish a broken symlink from a genuinely new path: a dangling
+		// link's target does not exist, which is more likely an oversight
+		// than a deliberate grant (writing through it could unexpectedly
+		// create a file outside the allowed directories).
+		if info, lstatErr := os.Lstat(abs); lstatErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("broken symlink: %s", abs)
+		}
 		// For new files, verify the parent directory exists
 		parent := filepath.Dir(abs)
 		if _, err := filepath.EvalSymlinks(parent); err != nil {

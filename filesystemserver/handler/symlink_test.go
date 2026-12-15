@@ -89,11 +89,19 @@ func TestValidatePathSymlinks(t *testing.T) {
 		assert.Equal(t, newFile, resolved)
 	})
 
-	t.Run("broken symlink is treated as a new file in the allowed dir", func(t *testing.T) {
-		// EvalSymlinks fails, parent exists, so it behaves like a new file path
-		resolved, err := h.validatePath(f.broken)
+	t.Run("broken symlink is rejected", func(t *testing.T) {
+		// A dangling link's target does not exist: treat it as an oversight,
+		// not a deliberate grant. Writing through it could unexpectedly
+		// create a file outside the allowed directories.
+		_, err := h.validatePath(f.broken)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "broken symlink")
+	})
+
+	t.Run("genuinely new file in the allowed dir is still allowed", func(t *testing.T) {
+		resolved, err := h.validatePath(filepath.Join(f.allowed, "brand_new.txt"))
 		require.NoError(t, err)
-		assert.Equal(t, f.broken, resolved)
+		assert.Equal(t, filepath.Join(f.allowed, "brand_new.txt"), resolved)
 	})
 
 	t.Run("direct access to external path is denied", func(t *testing.T) {
@@ -189,6 +197,19 @@ func TestToolOperationsViaSymlinks(t *testing.T) {
 		result, err := h.HandleReadMultipleFiles(ctx, req)
 		require.NoError(t, err)
 		require.False(t, result.IsError)
+	})
+
+	t.Run("write_file through a broken symlink is rejected", func(t *testing.T) {
+		req := mcp.CallToolRequest{}
+		req.Params.Arguments = map[string]any{"path": f.broken, "content": "should not land anywhere"}
+		result, err := h.HandleWriteFile(ctx, req)
+		require.NoError(t, err)
+		require.True(t, result.IsError)
+		assert.Contains(t, result.Content[0].(mcp.TextContent).Text, "broken symlink")
+
+		// the dangling target must not have been created
+		_, statErr := os.Stat(filepath.Join(f.external, "does_not_exist"))
+		assert.True(t, os.IsNotExist(statErr))
 	})
 
 	t.Run("operations on direct external paths are still denied", func(t *testing.T) {

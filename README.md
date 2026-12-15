@@ -79,6 +79,7 @@ This MCP server provides secure access to the local filesystem via the Model Con
 
 - **Entry-point restriction**: every requested path must resolve to a location inside one of the allowed directories. Paths that escape directly (e.g. via `..`) are rejected.
 - **Terminal-like symlink semantics**: no tool can create symlinks, so any symlink inside an allowed directory was deliberately placed there by the user. Following such a symlink is treated as an explicit grant by the user, and its target may point outside the allowed directories — just like in a terminal.
+- **Broken symlinks are rejected**: a dangling symlink's target does not exist, which is more likely an oversight than a deliberate grant; operations on them fail with a `broken symlink` error (the `tree` tool still lists them, with an empty target).
 - **Implication**: anything reachable through a user-created symlink (including for reads, writes and deletes) is trusted. Keep your allowed directories free of symlinks you did not create yourself.
 
 ## Features

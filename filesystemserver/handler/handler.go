@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -39,6 +40,21 @@ func NewFilesystemHandler(allowedDirs []string) (*FilesystemHandler, error) {
 			cleanPath = cleanPath + string(filepath.Separator)
 		}
 		normalized = append(normalized, cleanPath)
+
+		// Also register the symlink-resolved path. The allowed directory and
+		// its resolved target are the same directory, but paths derived from
+		// a resolved root (search traversal results, resource URIs) would not
+		// match the unresolved literal prefix otherwise. This is consistent
+		// with treating symlinks as user grants.
+		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+			resolvedClean := filepath.Clean(resolved)
+			if !strings.HasSuffix(resolvedClean, string(filepath.Separator)) {
+				resolvedClean = resolvedClean + string(filepath.Separator)
+			}
+			if !slices.Contains(normalized, resolvedClean) {
+				normalized = append(normalized, resolvedClean)
+			}
+		}
 	}
 	return &FilesystemHandler{
 		allowedDirs: normalized,
