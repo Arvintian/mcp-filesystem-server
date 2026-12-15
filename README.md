@@ -54,7 +54,8 @@ This MCP server provides secure access to the local filesystem via the Model Con
 
 - **tree**
   - Returns a hierarchical JSON representation of a directory structure
-  - Parameters: `path` (required): Path of the directory to traverse, `depth` (optional): Maximum depth to traverse (default: 3), `follow_symlinks` (optional): Whether to follow symbolic links (default: false)
+  - Symlinks are shown as `link` entries with their `target` (like `ls -l`) but are never expanded, matching terminal `tree` output; broken links have an empty target
+  - Parameters: `path` (required): Path of the directory to traverse, `depth` (optional): Maximum depth to traverse (default: 3)
 
 #### Search and Information
 
@@ -74,11 +75,17 @@ This MCP server provides secure access to the local filesystem via the Model Con
   - Returns the list of directories that this server is allowed to access
   - Parameters: None
 
+## Security Model
+
+- **Entry-point restriction**: every requested path must resolve to a location inside one of the allowed directories. Paths that escape directly (e.g. via `..`) are rejected.
+- **Terminal-like symlink semantics**: no tool can create symlinks, so any symlink inside an allowed directory was deliberately placed there by the user. Following such a symlink is treated as an explicit grant by the user, and its target may point outside the allowed directories — just like in a terminal.
+- **Implication**: anything reachable through a user-created symlink (including for reads, writes and deletes) is trusted. Keep your allowed directories free of symlinks you did not create yourself.
+
 ## Features
 
 - Secure access to specified directories
 - Path validation to prevent directory traversal attacks
-- Symlink resolution with security checks
+- Symlink resolution with terminal-like semantics (symlink targets are treated as user-granted)
 - MIME type detection
 - Support for text, binary, and image files
 - Size limits for inline content and base64 encoding

@@ -142,9 +142,6 @@ func NewFilesystemServer(allowedDirs []string) (*server.MCPServer, error) {
 		mcp.WithNumber("depth",
 			mcp.Description("Maximum depth to traverse (default: 3)"),
 		),
-		mcp.WithBoolean("follow_symlinks",
-			mcp.Description("Whether to follow symbolic links (default: false)"),
-		),
 	), h.HandleTree)
 
 	s.AddTool(mcp.NewTool(

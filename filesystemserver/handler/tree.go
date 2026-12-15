@@ -43,12 +43,6 @@ func (fs *FilesystemHandler) HandleTree(
 		depth = int(depthParam)
 	}
 
-	// Extract follow_symlinks parameter (optional, default: false)
-	followSymlinks := false // Default value
-	if followParam, err := request.RequireBool("follow_symlinks"); err == nil {
-		followSymlinks = followParam
-	}
-
 	// Validate the path is within allowed directories
 	validPath, err := fs.validatePath(path)
 	if err != nil {
@@ -90,7 +84,7 @@ func (fs *FilesystemHandler) HandleTree(
 	}
 
 	// Build the tree structure
-	tree, err := fs.buildTree(validPath, depth, 0, followSymlinks)
+	tree, err := fs.buildTree(validPath, depth, 0)
 	if err != nil {
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{
@@ -139,15 +133,13 @@ func (fs *FilesystemHandler) HandleTree(
 	}, nil
 }
 
-// buildTree builds a tree representation of the filesystem starting at the given path
-func (fs *FilesystemHandler) buildTree(path string, maxDepth int, currentDepth int, followSymlinks bool) (*FileNode, error) {
-	// Validate the path
-	validPath, err := fs.validatePath(path)
-	if err != nil {
-		return nil, err
-	}
-
+// buildTree builds a tree representation of the filesystem starting at the given path.
+// The root path must already be validated by the caller. Symlinks are shown as
+// "link" entries with their target (like `ls -l`) but are never expanded into
+// their targets, matching terminal `tree` output.
+func (fs *FilesystemHandler) buildTree(path string, maxDepth int, currentDepth int) (*FileNode, error) {
 	// Get file info
+	validPath := path
 	info, err := os.Stat(validPath)
 	if err != nil {
 		return nil, err
@@ -176,31 +168,26 @@ func (fs *FilesystemHandler) buildTree(path string, maxDepth int, currentDepth i
 			for _, entry := range entries {
 				entryPath := filepath.Join(validPath, entry.Name())
 
-				// Handle symlinks
+				// Symlinks are shown as entries (like `ls -l` shows
+				// "link -> target") but are not expanded, matching the
+				// terminal `tree` behavior. Broken links are shown with
+				// an empty target.
 				if entry.Type()&os.ModeSymlink != 0 {
-					if !followSymlinks {
-						// Skip symlinks if not following them
-						continue
-					}
-
-					// Resolve symlink
-					linkDest, err := filepath.EvalSymlinks(entryPath)
+					target, err := filepath.EvalSymlinks(entryPath)
 					if err != nil {
-						// Skip invalid symlinks
-						continue
+						target = "" // broken symlink
 					}
-
-					// Validate the symlink destination is within allowed directories
-					if !fs.isPathInAllowedDirs(linkDest) {
-						// Skip symlinks pointing outside allowed directories
-						continue
-					}
-
-					entryPath = linkDest
+					node.Children = append(node.Children, &FileNode{
+						Name:   entry.Name(),
+						Path:   entryPath,
+						Type:   "link",
+						Target: target,
+					})
+					continue
 				}
 
 				// Recursively build child node
-				childNode, err := fs.buildTree(entryPath, maxDepth, currentDepth+1, followSymlinks)
+				childNode, err := fs.buildTree(entryPath, maxDepth, currentDepth+1)
 				if err != nil {
 					// Skip entries with errors
 					continue

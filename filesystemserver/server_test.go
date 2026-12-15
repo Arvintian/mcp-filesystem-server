@@ -8,6 +8,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// the tree tool must not expose a follow_symlinks option: symlinks are
+// always shown as entries (like terminal `tree`) and never expanded
+func TestTreeSchema(t *testing.T) {
+	fsserver, err := filesystemserver.NewFilesystemServer([]string{t.TempDir()})
+	require.NoError(t, err)
+
+	mcpClient := startTestClient(t, fsserver)
+
+	tool := getTool(t, mcpClient, "tree")
+	require.NotNil(t, tool)
+
+	assert.Contains(t, tool.InputSchema.Properties, "path")
+	assert.Contains(t, tool.InputSchema.Properties, "depth")
+	assert.NotContains(t, tool.InputSchema.Properties, "follow_symlinks")
+}
+
 // regression test for invalid schema => missing items in array definition
 func TestReadMultipleFilesSchema(t *testing.T) {
 	fsserver, err := filesystemserver.NewFilesystemServer([]string{t.TempDir()})

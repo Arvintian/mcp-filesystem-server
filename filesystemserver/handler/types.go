@@ -27,7 +27,8 @@ type FileInfo struct {
 type FileNode struct {
 	Name     string      `json:"name"`
 	Path     string      `json:"path"`
-	Type     string      `json:"type"` // "file" or "directory"
+	Type     string      `json:"type"` // "file", "directory" or "link"
+	Target   string      `json:"target,omitempty"` // symlink target (only for "link" nodes)
 	Size     int64       `json:"size,omitempty"`
 	Modified time.Time   `json:"modified,omitempty"`
 	Children []*FileNode `json:"children,omitempty"`

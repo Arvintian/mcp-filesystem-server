@@ -54,32 +54,23 @@ func (fs *FilesystemHandler) validatePath(requestedPath string) (string, error) 
 		)
 	}
 
-	// Handle symlinks
+	// Resolve symlinks with terminal-like semantics: symlinks located inside
+	// the allowed directories are treated as an explicit grant by the user
+	// who created them, so their targets may point outside the allowed
+	// directories. The requested path itself must still be within an allowed
+	// directory (checked above), so the allowed dirs act as an entry-point
+	// restriction only.
 	realPath, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return "", err
 		}
-		// For new files, check parent directory
+		// For new files, verify the parent directory exists
 		parent := filepath.Dir(abs)
-		realParent, err := filepath.EvalSymlinks(parent)
-		if err != nil {
+		if _, err := filepath.EvalSymlinks(parent); err != nil {
 			return "", fmt.Errorf("parent directory does not exist: %s", parent)
 		}
-
-		if !fs.isPathInAllowedDirs(realParent) {
-			return "", fmt.Errorf(
-				"access denied - parent directory outside allowed directories",
-			)
-		}
 		return abs, nil
-	}
-
-	// Check if the real path (after resolving symlinks) is still within allowed directories
-	if !fs.isPathInAllowedDirs(realPath) {
-		return "", fmt.Errorf(
-			"access denied - symlink target outside allowed directories",
-		)
 	}
 
 	return realPath, nil
